@@ -5,6 +5,7 @@ node_modules/
 # 构建产物：Vue/Vite 源码由 vite build 输出到 src-ztools/dist
 # src-ztools/ 下的 plugin.json、logo.png、preload/ 是插件源码，需要提交
 src-ztools/dist/
+*.zpx
 
 # TypeScript / 构建工具缓存
 *.tsbuildinfo

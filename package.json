@@ -1,13 +1,15 @@
 {
   "name": "ask-sakubot",
-  "version": "1.0.0",
+  "version": "0.1.7",
   "description": "A convenient and quick tool to connect to your SakuBot Harness emotional companion instance on your private cloud.",
   "type": "module",
   "scripts": {
+    "test": "node --test tests/client.test.js tests/attachments.test.js",
     "dev": "vite",
     "build": "vue-tsc && vite build"
   },
   "dependencies": {
+    "pdfjs-dist": "5.7.284",
     "vue": "^3.5.13"
   },
   "devDependencies": {
