@@ -21,10 +21,8 @@ const progress = ref('')
 const busy = ref(false)
 const probing = ref(false)
 const network = ref('')
-const copied = ref(false)
 const configured = computed(() => !!profile.value?.address)
 const sameAddress = computed(() => configured.value && address.value.trim() === profile.value?.address)
-const answer = computed(() => replies.value.slice(0, turnCount.value).reverse().map(item => item.text).join('\n\n'))
 const chars = computed(() => [...draft.value].length)
 let generation = 0
 let active = false
@@ -58,7 +56,6 @@ function reset(keepReplies = false) {
   activity.clear()
   turnCount.value = 0
   if (!keepReplies) replies.value = []
-  copied.value = false
 }
 
 async function probe() {
@@ -149,11 +146,6 @@ function onKey(event: KeyboardEvent) {
 
 function stop() { window.services.cancel() }
 
-function copy() {
-  copied.value = window.ztools.copyText(answer.value)
-  if (!copied.value) error.value = '复制失败，请手动选择文本。'
-}
-
 onMounted(async () => {
   if (!window.services || !window.ztools) {
     error.value = '请在 ZTools 中打开插件，检查预加载脚本是否已启用。'
@@ -232,7 +224,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
   </main>
   <main v-else class="chat">
     <ActivityStage :current="current" :steps="steps" :reviewing="reviewing"
-      :replies="replies" :error="error" />
+      :replies="replies" :error="error" @copy-error="error = $event" />
     <footer>
       <small v-if="chars > 200000" class="error">问题最多 200000 个字符</small>
       <button v-else-if="steps.length" class="history" :aria-pressed="reviewing" @click="reviewing = !reviewing">
@@ -244,10 +236,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
       <small v-if="!current && !error && !reviewing && !steps.length" role="status">{{ progress }}</small>
       <span />
       <button v-if="busy" @click="stop">停止接收</button>
-      <template v-else>
-        <button v-if="answer" @click="copy">{{ copied ? '已复制' : '复制本次回复' }}</button>
-        <button class="link" @click="settings">连接设置</button>
-      </template>
+      <button v-else class="link" @click="settings">连接设置</button>
     </footer>
   </main>
 </template>

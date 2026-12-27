@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Step } from './activity'
-import { ref, watch } from 'vue'
+import { onUnmounted, ref, watch } from 'vue'
 import PersonaAvatar from './PersonaAvatar.vue'
 import AttachmentCard from './AttachmentCard.vue'
 import logo from '../src-ztools/logo.png'
@@ -12,11 +12,34 @@ const props = defineProps<{
   replies: Reply[]
   error: string
 }>()
+const emit = defineEmits<{ (event: 'copy-error', message: string): void }>()
 
 const stack = ref<HTMLElement>()
 watch(() => props.replies[0]?.id, () => {
   if (stack.value) stack.value.scrollTop = 0
 }, { flush: 'post' })
+
+const copiedId = ref<number>()
+let copiedTimer: ReturnType<typeof setTimeout> | undefined
+
+function copyReply(reply: Reply) {
+  clearTimeout(copiedTimer)
+  let copied = false
+  try {
+    copied = window.ztools.copyText(reply.text)
+  } catch { /* Report failures below. */ }
+  if (!copied) {
+    copiedId.value = undefined
+    emit('copy-error', '复制失败，请手动选择文本。')
+    return
+  }
+  copiedId.value = reply.id
+  copiedTimer = setTimeout(() => {
+    if (copiedId.value === reply.id) copiedId.value = undefined
+  }, 1600)
+}
+
+onUnmounted(() => clearTimeout(copiedTimer))
 
 const icons = {
   send: 'M3 10 21 3l-7 18-3-8-8-3Zm8 3 10-10',
@@ -72,13 +95,24 @@ const icons = {
     <p v-if="error" role="alert" class="error">{{ error }}</p>
     <div v-if="steps.length || replies.length" ref="stack" class="stack" aria-label="回复，最新在前" aria-live="polite">
       <TransitionGroup name="stack">
-        <article v-for="reply in replies" :key="reply.id">
+        <article v-for="reply in replies" :key="reply.id" :class="{ copyable: !reply.attachment }">
           <PersonaAvatar :path="reply.avatar" />
           <div>
             <strong>{{ reply.name }}</strong>
             <AttachmentCard v-if="reply.attachment" :file="reply.attachment" />
             <div v-else class="reply">{{ reply.text }}</div>
           </div>
+          <button v-if="!reply.attachment" type="button" class="copy" :class="{ copied: copiedId === reply.id }"
+            :title="copiedId === reply.id ? '已复制' : '复制回复'"
+            :aria-label="copiedId === reply.id ? '已复制' : '复制回复'" @click="copyReply(reply)">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path v-if="copiedId === reply.id" d="M4.5 12.5 9.5 17.5 19.5 6.5" />
+              <template v-else>
+                <rect x="9" y="9" width="11" height="11" rx="2.2" />
+                <path d="M5 15V6a2 2 0 0 1 2-2h9" />
+              </template>
+            </svg>
+          </button>
         </article>
       </TransitionGroup>
     </div>
@@ -152,13 +186,27 @@ svg { width: 22px; height: 22px; fill: none; stroke: var(--tone); stroke-width: 
 .stack, .record { overflow: auto; overflow-wrap: anywhere; padding: 8px clamp(2px, 1.2vw, 16px); scrollbar-gutter: stable both-edges }
 .stack { flex: 1; min-height: 0; overflow-anchor: none }
 article {
+  position: relative;
   display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 14px;
   margin: 0 auto 12px; padding: 16px 20px; background: var(--field); border: 1px solid var(--line);
   border-radius: 20px; box-shadow: 0 4px 12px #20124706;
 }
 article:first-child { border-color: color-mix(in srgb, var(--accent) 30%, var(--line)) }
+article.copyable { padding-right: 52px }
 strong { color: var(--accent); font-size: 14px }
 .reply { white-space: pre-wrap; margin-top: 4px; line-height: 1.75; font-size: 15px }
+.copy {
+  position: absolute; top: 10px; right: 10px; display: grid; place-items: center;
+  width: 28px; height: 28px; padding: 0; border: none; border-radius: 9px;
+  color: var(--muted); background: transparent;
+  transition: color .18s, background-color .18s, transform .12s;
+}
+.copy:hover:not(:disabled) {
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); filter: none;
+}
+.copy:active { transform: scale(.92) }
+.copy.copied, .copy.copied:hover:not(:disabled) { color: light-dark(#15765c, #71dfb6) }
+.copy svg { width: 15px; height: 15px; stroke: currentColor; stroke-width: 1.9 }
 .stack-move, .stack-enter-active { transition: transform .42s cubic-bezier(.2,.9,.23,1.05), opacity .26s }
 .stack-enter-from { transform: translateY(-16px) scale(.97); opacity: 0 }
 .record { list-style: none }
@@ -170,6 +218,8 @@ strong { color: var(--accent); font-size: 14px }
   .process.live { height: 74px }
   .process.compact { height: 26px }
   article { padding: 10px 12px }
+  article.copyable { padding-right: 42px }
+  .copy { top: 6px; right: 6px }
   .block { padding-block: 8px }
   .content b, .content p { -webkit-line-clamp: 1 }
 }
