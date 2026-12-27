@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Step } from './activity'
-import { onUnmounted, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import PersonaAvatar from './PersonaAvatar.vue'
 import AttachmentCard from './AttachmentCard.vue'
 import logo from '../src-ztools/logo.png'
@@ -9,13 +9,14 @@ const props = defineProps<{
   steps: Step[]
   current?: Step
   reviewing: boolean
-  replies: Reply[]
+  turns: Turn[]
   error: string
 }>()
 const emit = defineEmits<{ (event: 'copy-error', message: string): void }>()
 
 const stack = ref<HTMLElement>()
-watch(() => props.replies[0]?.id, () => {
+const visibleTurns = computed(() => props.turns.filter(turn => turn.replies.length || turn.notice))
+watch(() => [props.turns[0]?.id, props.turns[0]?.replies.length], () => {
   if (stack.value) stack.value.scrollTop = 0
 }, { flush: 'post' })
 
@@ -54,6 +55,12 @@ const icons = {
 
 <template>
   <section class="stage" aria-label="本次活动">
+    <div v-if="turns.length" class="pinned" :title="turns[0].question" aria-label="最新提问">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="m15 3 6 6m-5-5-6 5-4 1-1 1 8 8 1-1 1-4 5-6M9 15l-6 6" />
+      </svg>
+      <span dir="auto">{{ turns[0].question }}</span>
+    </div>
     <div class="process" :class="{ live: current && !reviewing, expanded: reviewing, compact: !current && !reviewing && steps.length }">
       <Transition name="reveal">
         <ol v-if="reviewing" class="record" aria-label="本次过程">
@@ -81,7 +88,8 @@ const icons = {
           </Transition>
         </div>
         <div v-else-if="steps.length" class="summary" role="status">
-          <span v-if="!error" class="success">
+          <span v-if="steps[steps.length - 1].kind === 'failure'" class="error">本轮未正常结束</span>
+          <span v-else class="success">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="icons.success" /></svg>
             {{ steps[steps.length - 1].title }} · {{ (steps[steps.length - 1].elapsed / 1000).toFixed(1) }} 秒
           </span>
@@ -93,27 +101,33 @@ const icons = {
       </Transition>
     </div>
     <p v-if="error" role="alert" class="error">{{ error }}</p>
-    <div v-if="steps.length || replies.length" ref="stack" class="stack" aria-label="回复，最新在前" aria-live="polite">
+    <div v-if="turns.length" ref="stack" class="stack" aria-label="按提问分组，最新在前" aria-live="polite">
       <TransitionGroup name="stack">
-        <article v-for="reply in replies" :key="reply.id" :class="{ copyable: !reply.attachment }">
-          <PersonaAvatar :path="reply.avatar" />
-          <div>
-            <strong>{{ reply.name }}</strong>
-            <AttachmentCard v-if="reply.attachment" :file="reply.attachment" />
-            <div v-else class="reply">{{ reply.text }}</div>
-          </div>
-          <button v-if="!reply.attachment" type="button" class="copy" :class="{ copied: copiedId === reply.id }"
-            :title="copiedId === reply.id ? '已复制' : '复制回复'"
-            :aria-label="copiedId === reply.id ? '已复制' : '复制回复'" @click="copyReply(reply)">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path v-if="copiedId === reply.id" d="M4.5 12.5 9.5 17.5 19.5 6.5" />
-              <template v-else>
-                <rect x="9" y="9" width="11" height="11" rx="2.2" />
-                <path d="M5 15V6a2 2 0 0 1 2-2h9" />
-              </template>
-            </svg>
-          </button>
-        </article>
+        <fieldset v-for="turn in visibleTurns" :key="turn.id" class="turn">
+          <legend :title="turn.question"><span dir="auto">{{ turn.question }}</span></legend>
+          <p v-if="turn.notice" class="notice">{{ turn.notice }}</p>
+          <TransitionGroup name="stack">
+            <article v-for="reply in turn.replies" :key="reply.id" :class="{ copyable: !reply.attachment }">
+              <PersonaAvatar :path="reply.avatar" />
+              <div>
+                <strong>{{ reply.name }}</strong>
+                <AttachmentCard v-if="reply.attachment" :file="reply.attachment" />
+                <div v-else class="reply">{{ reply.text }}</div>
+              </div>
+              <button v-if="!reply.attachment" type="button" class="copy" :class="{ copied: copiedId === reply.id }"
+                :title="copiedId === reply.id ? '已复制' : '复制回复'"
+                :aria-label="copiedId === reply.id ? '已复制' : '复制回复'" @click="copyReply(reply)">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path v-if="copiedId === reply.id" d="M4.5 12.5 9.5 17.5 19.5 6.5" />
+                  <template v-else>
+                    <rect x="9" y="9" width="11" height="11" rx="2.2" />
+                    <path d="M5 15V6a2 2 0 0 1 2-2h9" />
+                  </template>
+                </svg>
+              </button>
+            </article>
+          </TransitionGroup>
+        </fieldset>
       </TransitionGroup>
     </div>
   </section>
@@ -124,6 +138,15 @@ const icons = {
   display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden;
   --tone: var(--accent);
 }
+.pinned {
+  flex: none; display: flex; align-items: center; gap: 8px; align-self: center;
+  max-width: 94%; padding: 7px 16px; margin: 2px 0 6px;
+  border-radius: 22px; background: color-mix(in srgb, var(--accent) 9%, var(--field));
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
+  box-shadow: 0 4px 12px #37257810; font-weight: 600;
+}
+.pinned svg { flex: none; width: 16px; height: 16px }
+.pinned span, legend span { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .process {
   position: relative; isolation: isolate; flex: none; height: 100%; min-height: 0;
   transition: height .42s cubic-bezier(.2,.75,.2,1); overflow: hidden;
@@ -182,16 +205,23 @@ svg { width: 22px; height: 22px; fill: none; stroke: var(--tone); stroke-width: 
 .reveal-leave-active { transition: opacity .18s, transform .22s; pointer-events: none }
 .reveal-enter-from { opacity: 0; transform: translateY(24px) scale(.95) }
 .reveal-leave-to { opacity: 0; transform: translateY(-20px) scale(.94) }
-.error { padding: 6px 12px; overflow: auto; max-height: 30%; flex-shrink: 0 }
+.stage > .error { padding: 6px 12px; overflow: auto; max-height: 30%; flex-shrink: 0 }
+.summary .error { color: var(--error) }
 .stack, .record { overflow: auto; overflow-wrap: anywhere; padding: 8px clamp(2px, 1.2vw, 16px); scrollbar-gutter: stable both-edges }
 .stack { flex: 1; min-height: 0; overflow-anchor: none }
+.turn {
+  display: block; margin: 0 0 16px; min-width: 0; width: 100%; padding: 0 16px 4px;
+  border: 1px solid var(--line); border-radius: 18px;
+}
+.turn:first-of-type { border-color: color-mix(in srgb, var(--accent) 48%, var(--line)) }
+legend { max-width: 100%; padding: 0 9px; font-weight: 600; line-height: 22px; color: var(--fg) }
+.notice { padding: 10px 4px; color: var(--muted) }
 article {
   position: relative;
   display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 14px;
-  margin: 0 auto 12px; padding: 16px 20px; background: var(--field); border: 1px solid var(--line);
-  border-radius: 20px; box-shadow: 0 4px 12px #20124706;
+  padding: 14px 4px;
 }
-article:first-child { border-color: color-mix(in srgb, var(--accent) 30%, var(--line)) }
+article + article { border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent) }
 article.copyable { padding-right: 52px }
 strong { color: var(--accent); font-size: 14px }
 .reply { white-space: pre-wrap; margin-top: 4px; line-height: 1.75; font-size: 15px }
@@ -215,9 +245,10 @@ strong { color: var(--accent); font-size: 14px }
 .record svg { width: 17px; height: 17px; align-self: start; margin-top: 2px }
 .record p { white-space: pre-wrap; margin-top: 2px }
 @media (max-height: 340px) {
-  .process.live { height: 74px }
+  .process.live { height: 70px }
+  .pinned { padding-block: 3px; margin: 0 }
   .process.compact { height: 26px }
-  article { padding: 10px 12px }
+  article { padding: 10px 2px }
   article.copyable { padding-right: 42px }
   .copy { top: 6px; right: 6px }
   .block { padding-block: 8px }

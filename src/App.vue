@@ -11,8 +11,7 @@ const username = ref('')
 const deviceAccessHint = ref('')
 const token = ref('')
 const draft = ref('')
-const replies = ref<Reply[]>([])
-const turnCount = ref(0)
+const turns = ref<Turn[]>([])
 let replyId = 0
 const activity = useActivity()
 const { steps, current, reviewing } = activity
@@ -51,11 +50,10 @@ function closeSettings() {
   showInput()
 }
 
-function reset(keepReplies = false) {
+function reset(keepTurns = false) {
   draft.value = error.value = progress.value = ''
   activity.clear()
-  turnCount.value = 0
-  if (!keepReplies) replies.value = []
+  if (!keepTurns) turns.value = []
 }
 
 async function probe() {
@@ -99,11 +97,10 @@ async function forget() {
   } catch (e) { error.value = (e as Error).message }
 }
 
-function receive(event: ReplyEvent) {
+function receive(turn: Turn, event: ReplyEvent) {
   activity.receive(event)
   if (event.type === 'message') {
-    replies.value.unshift({ ...event, id: ++replyId })
-    turnCount.value++
+    turn.replies.unshift({ ...event, id: ++replyId })
   }
 }
 
@@ -113,21 +110,24 @@ async function submit() {
   const current = ++generation
   busy.value = true
   reset(true)
+  turns.value.unshift({ id: current, question, replies: [] })
+  const turn = turns.value[0]
   window.ztools.setSubInputValue('')
   activity.start()
   try {
     await window.services.ask(question, event => {
-      if (current === generation) receive(event)
+      if (current === generation) receive(turn, event)
     })
     if (current === generation) {
-      progress.value = turnCount.value ? '已完成' : '已完成，未收到消息'
+      if (!turn.replies.length) turn.notice = '本轮未收到回复。'
+      progress.value = '已完成'
       activity.finish(progress.value)
     }
   } catch (e) {
     if (current === generation) {
-      error.value = (e as Error).message
+      turn.notice = (e as Error).message
       progress.value = ''
-      activity.finish(error.value, true)
+      activity.finish(turn.notice, true)
     }
   } finally {
     if (current === generation) busy.value = false
@@ -224,7 +224,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
   </main>
   <main v-else class="chat">
     <ActivityStage :current="current" :steps="steps" :reviewing="reviewing"
-      :replies="replies" :error="error" @copy-error="error = $event" />
+      :turns="turns" :error="error" @copy-error="error = $event" />
     <footer>
       <small v-if="chars > 200000" class="error">问题最多 200000 个字符</small>
       <button v-else-if="steps.length" class="history" :aria-pressed="reviewing" @click="reviewing = !reviewing">

@@ -1,6 +1,6 @@
 {
   "name": "ask-sakubot",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "A convenient and quick tool to connect to your SakuBot Harness emotional companion instance on your private cloud.",
   "type": "module",
   "scripts": {

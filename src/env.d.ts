@@ -29,6 +29,13 @@ interface ReplyContent extends Persona {
 
 interface Reply extends ReplyContent { id: number }
 
+interface Turn {
+  id: number
+  question: string
+  replies: Reply[]
+  notice?: string
+}
+
 type ReplyEvent =
   | { type: 'accepted' }
   | ({ type: 'run.started' } & Persona)
